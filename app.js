@@ -11,7 +11,7 @@ const button=(action,label,cls='')=>`<button data-act="${action}" class="${cls}"
 const labels={read:'知识学习',code:'编程任务',game:'闯关游戏'}
 const parts=Object.keys(labels)
 const api='https://python-game-any-api.dr-bennix.workers.dev'
-let user,worker,workerTimer,stopGame,toastTimer,context,loadedExample
+let user,worker,workerOutput,workerTimer,stopGame,toastTimer,context,loadedExample
 let sound=localStorage.sound!=='off'
 let view=localStorage.view||'grid'
 let events=JSON.parse(localStorage.guest||'[]')
@@ -133,6 +133,47 @@ function book(){
   }
   $('#search').oninput=update;update()
 }
+function debugDemo(){
+  const box=$('#demo')
+  const lines=['total = 0','for i in range(1, 4):','    total += i','print(total)']
+  const states=[[0,'—','—'],[1,'—',0],[2,1,0],[1,1,1],[2,2,1],[1,2,3],[2,3,3],[1,3,6],[3,3,6],[4,3,6]]
+  let step=0,breakAt=2
+  function draw(){
+    const [line,i,total]=states[step]
+    box.innerHTML=`<h3>断点模拟器</h3><p>点击代码行切换红色断点。蓝色高亮表示即将执行的语句。</p>${lines.map((s,k)=>`<button class="debugline ${line===k?'current':''}" data-line="${k}"><span>${breakAt===k?'●':'○'}</span> ${k+1}　${s}</button>`).join('')}<pre>i = ${i}     total = ${total}${line===4?'\n运行结束，输出 6':''}</pre><div class="controls">${button('step','单步执行','btn light')}${button('continue','继续','btn light')}${button('again','重置','back')}</div>`
+    for(const b of box.querySelectorAll('.controls .btn'))b.disabled=line===4
+  }
+  box.onclick=e=>{
+    const b=e.target.closest('button')
+    if(!b)return
+    if(b.dataset.line!=null)breakAt=breakAt===+b.dataset.line?-1:+b.dataset.line
+    if(b.dataset.act==='again')step=0
+    if(b.dataset.act==='step')step++
+    if(b.dataset.act==='continue'){
+      do{step++}while(step<states.length-1&&states[step][0]!==breakAt)
+    }
+    draw()
+  }
+  draw()
+}
+function regexDemo(){
+  const box=$('#demo')
+  box.innerHTML=`<h3>正则实验台</h3><p>使用 Python 的 re 模块比较三个函数。直接输入模式，省略 r 和引号。</p><label>模式<input id="pattern" spellcheck="false"></label><label>文本<input id="subject" value="货架 A12 B34"></label>${button('compare','比较匹配结果','btn light')}<div id="compareOut" aria-live="polite"></div>`
+  $('#pattern').value='([A-Z])(\\d+)'
+  box.querySelector('button').onclick=()=>{
+    const code=`import re
+pattern = input()
+text = input()
+for name, fn in [("match", re.match), ("search", re.search)]:
+    m = fn(pattern, text)
+    print(name, "→", m.group() if m else None)
+    if m:
+        print("  位置", m.span(), "分组", m.groups())
+print("findall →", re.findall(pattern, text))`
+    run(code,[$('#pattern').value+'\n'+$('#subject').value],null,null,$('#compareOut'))
+  }
+}
+
 function lesson(n,p,j){
   const w=weeks[n-1]
   main.innerHTML=`<section class="wrap page">${back()}<div class="row title"><h1><small>Week ${num(n)}</small> ${w.title}</h1>${n<12?link('week/'+(n+1)+'/read','下一周'+icon('chevron-right',16),'back'):''}</div>
@@ -146,19 +187,25 @@ function lesson(n,p,j){
   const [title,body,code,tip,input='']=w.lessons[j]
   const url='week/'+n+'/read/'
   $('#activity').innerHTML=`<div class="study"><aside class="panel">${w.lessons.map(([t],k)=>link(url+k,num(k+1)+'　'+t,k===j?'current':'')).join('')}</aside><article class="panel"><small>知识点 ${j+1} / ${w.lessons.length}</small><h2>${title}</h2>${body.split('|').map(t=>`<p>${esc(t)}</p>`).join('')}<div class="sample"><pre>${esc(code)}</pre><div>${button('edit',icon('code-xml',16)+'编辑代码')}${button('sample',icon('play',16)+'运行示例')}</div></div><div id="output" aria-live="polite"></div><p class="tip">${icon('lightbulb')} ${esc(tip)}</p>${n===5&&j===4?button('guess','开始互动猜数字','btn light'):''}
-  <div class="row pager">${j?link(url+(j-1),'上一节','back'):'<span></span>'}${j+1<w.lessons.length?link(url+(j+1),'下一节 '+icon('arrow-right',17),'btn'):button('read','完成学习，进入编程任务','btn')}</div></article></div>`
+  <div id="demo"></div><div class="row pager">${j?link(url+(j-1),'上一节','back'):'<span></span>'}${j+1<w.lessons.length?link(url+(j+1),'下一节 '+icon('arrow-right',17),'btn'):button('read','完成学习，进入编程任务','btn')}</div></article></div>`
   $('[data-act=sample]').onclick=()=>run(code,[input])
   $('[data-act=edit]').onclick=()=>{loadedExample={code,input};location.hash='lab/'+n}
+  const current=$('aside .current')
+  if(current)current.parentNode.scrollLeft=Math.max(0,current.offsetLeft-current.parentNode.offsetLeft-12)
+  if(n===4&&j===2)debugDemo()
+  if(n===8&&j>=7&&j<=10)regexDemo()
   const finish=$('[data-act=read]')
   if(finish)finish.onclick=()=>{earn(n,'read');location.hash='week/'+n+'/code'}
 }
 function stop(){
+  if(workerOutput?.querySelector('[data-act=stop]'))workerOutput.textContent='已停止'
+  workerOutput=null
   worker?.terminate();worker=null
   clearTimeout(workerTimer)
 }
-function run(code,cases,tests,n){
+function run(code,cases,tests,n,output=$('#output')){
   stop()
-  const output=$('#output')
+  workerOutput=output
   const busy=msg=>{output.innerHTML=`<p>${esc(msg)} ${button('stop','停止','back')}</p>`}
   busy('正在启动 Python…')
   const finishError=msg=>{stop();output.innerHTML=`<pre class="error">${esc(msg)}</pre>`}
@@ -272,7 +319,11 @@ function route(){
 }
 document.onclick=e=>{
   const act=e.target.closest('[data-act]')?.dataset.act
-  if(act==='grid'||act==='list'){view=localStorage.view=act;home()}
+  if(act==='grid'||act==='list'){
+    view=localStorage.view=act
+    $('.levels').className='levels '+act
+    for(const b of document.querySelectorAll('.switch button'))b.classList.toggle('selected',b.dataset.act===act)
+  }
   if(act==='sound'){sound=!sound;localStorage.sound=sound?'on':'off';header();beep()}
   if(act==='fox'){beep();$('.island').animate([{transform:'translateY(0)'},{transform:'translateY(-10px)'},{transform:'translateY(0)'}],380);toast(['小狐狸说：试试 print("你好！")','集齐每周三颗星，就能解锁徽章！','遇到 Bug？先读报错的最后一行。'][Math.floor(Math.random()*3)])}
   if(act==='account')account()
@@ -283,10 +334,11 @@ document.onclick=e=>{
     sessionStorage.removeItem('token');user=null;events=JSON.parse(localStorage.guest||'[]');dialog.close()
     location.hash='home';route()
   }
-  if(act==='stop'){stop();$('#output').textContent='已停止'}
+  if(act==='stop')stop()
 }
 window.addEventListener('hashchange',route)
 if(sessionStorage.token){
+  main.innerHTML='<section class="wrap page"><h2>正在读取冒险进度…</h2></section>'
   try{setUser(await request('me'));sync()}
   catch{toast('暂未连接账号服务，请重新登录')}
 }

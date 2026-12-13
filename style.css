@@ -165,3 +165,11 @@ dialog form button{width:100%}
 .answer{padding:12px 14px;background:#edf5ff;border:1px solid #cedff7;display:block;text-align:left;width:100%;margin:9px 0;border-radius:10px;overflow-wrap:anywhere}
 .answer:hover{color:var(--blue);background:#e1efff}
 @media(max-width:800px){.panel.play{display:block;padding:0}.side{padding:17px}.side p{margin:9px 0}.map3d{max-height:410px}.tile{height:15vw}}
+#demo:not(:empty){padding:16px;border:1px solid var(--edge);border-radius:13px;margin-top:16px}
+#demo .controls{margin:10px 0 4px}
+#demo pre{padding:14px 0;color:#135b4d}
+.debugline{display:block;white-space:pre;width:100%;text-align:left;font:15px/2.3 Menlo,monospace;border-radius:7px;padding-left:6px}
+.debugline span{color:#d53535}
+#compareOut pre{margin-top:16px;background:#eff6ff;border-radius:8px;padding:12px}
+#compareOut .error{color:#ac352a}
+@media(max-width:900px){.sample pre{white-space:pre;overflow:auto}.study aside{scrollbar-width:thin}}
