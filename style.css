@@ -173,3 +173,5 @@ dialog form button{width:100%}
 #compareOut pre{margin-top:16px;background:#eff6ff;border-radius:8px;padding:12px}
 #compareOut .error{color:#ac352a}
 @media(max-width:900px){.sample pre{white-space:pre;overflow:auto}.study aside{scrollbar-width:thin}}
+.class-summary{display:grid;gap:6px;margin:15px 0;padding:16px 18px;background:#e6f3ff;border-radius:12px;color:#174f8d;line-height:1.6}
+.class-summary span{font-size:14px;color:#365778}

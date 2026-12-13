@@ -81,11 +81,16 @@ function modal(html){
   dialog.innerHTML=button('close',icon('x'),'close')+html
   dialog.showModal()
 }
+function classSummary(){
+  const room=user?.classroom
+  if(!room)return user?.id==='test'?'<p>体验账号 · 不计入班级统计</p>':''
+  return `<div class="class-summary"><strong>${esc(room.title)} · ${esc(room.code)}</strong><span>${esc(room.term)}　管理员 ${esc(room.admin)}${user.rows?'　'+user.rows.length+' 名学生':''}</span></div>`
+}
 function account(){
-  if(user)return modal(`<h2>${esc(user.id)}</h2><p>${user.rows?'管理员可查看与导出全班进度。':count()+' 周已通关 · '+xp()+' XP'+(pending().length?' · 有待同步记录':' · 已同步')}</p>${user.rows?link('admin','全班进度','btn'):link('badges','我的成就','btn')} ${button('logout','退出登录','btn light')}`)
-  modal(`<img src="assets/cube.svg" width="52" alt=""><h2>登录冒险岛</h2><p>输入学号即可登录，学习进度将随账号同步。</p><form id="login"><label>学号或账号<input name="id" placeholder="学号 / test / admin" required autocomplete="username" autofocus></label><label hidden>管理员密码<input name="password" type="password" autocomplete="current-password"></label><p role="alert"></p><button class="btn">登录</button></form><p>体验账号 <b>test</b> 免密码，进度由所有体验者共享。访客记录与账号分开保存。</p>`)
+  if(user)return modal(`<h2>${esc(user.id)}</h2>${classSummary()}<p>${user.rows?'管理员可查看与导出全班进度。':count()+' 周已通关 · '+xp()+' XP'+(pending().length?' · 有待同步记录':' · 已同步')}</p>${user.rows?link('admin','全班进度','btn'):link('badges','我的成就','btn')} ${button('logout','退出登录','btn light')}`)
+  modal(`<img src="assets/cube.svg" width="52" alt=""><h2>登录冒险岛</h2><p>输入学号即可进入所属教学班，学习进度随账号同步。</p><form id="login"><label>学号或账号<input name="id" placeholder="学号 / test / admin / admin2" required autocomplete="username" autofocus></label><label hidden>管理员密码<input name="password" type="password" autocomplete="current-password"></label><p role="alert"></p><button class="btn">登录</button></form><p>体验账号 <b>test</b> 免密码，进度共享，不计入班级。访客记录与账号分开保存。</p>`)
   const f=$('#login'),pw=f.elements.password
-  f.elements.id.oninput=()=>{pw.required=f.elements.id.value.trim().toLowerCase()==='admin';pw.parentNode.hidden=!pw.required}
+  f.elements.id.oninput=()=>{pw.required=['admin','admin2'].includes(f.elements.id.value.trim().toLowerCase());pw.parentNode.hidden=!pw.required}
   f.onsubmit=async e=>{
     e.preventDefault()
     const submit=f.querySelector('button'),msg=f.querySelector('p')
@@ -95,7 +100,7 @@ function account(){
       if(!dialog.open||!f.isConnected)return
       setUser(res);dialog.close();sync()
       if(res.rows)location.hash='admin'
-      else{route();toast('登录成功，进度已加载')}
+      else{route();toast(res.classroom?'已进入 '+res.classroom.code+' 班':'已进入体验区')}
     }catch(err){msg.textContent=err.message==='账号或密码不正确'||err.message.startsWith('尝试')?err.message:'连接登录服务失败，请检查网络后重试'}
     finally{submit.disabled=false}
   }
@@ -103,7 +108,7 @@ function account(){
 function header(){
   const page=location.hash.slice(1).split('/')[0]||'home'
   const nav=[['home','map','冒险地图'],['book','book-open','知识手册'],['lab','code-xml','代码实验室'],user?.rows?['admin','trophy','班级进度']:['badges','trophy','我的成就']]
-  $('header').innerHTML=`<div class="wrap top">${link('home','<img src="assets/cube.svg" alt="">Py<span>Quest</span>','brand')}<nav>${nav.map(([p,i,t])=>link(p,icon(i)+t,page===p||page==='week'&&p==='home'?'active':'')).join('')}</nav><div class="actions">${button('sound',icon(sound?'volume-2':'volume-x'),'sound')}${link('badges',star+xp()+' XP','xp')}${button('account',icon('flag',17)+(user?(user.rows?'管理员':user.id==='test'?'test':'•••'+esc(user.id.slice(-4))):'登录'),'login')}</div></div>`
+  $('header').innerHTML=`<div class="wrap top">${link('home','<img src="assets/cube.svg" alt="">Py<span>Quest</span>','brand')}<nav>${nav.map(([p,i,t])=>link(p,icon(i)+t,page===p||page==='week'&&p==='home'?'active':'')).join('')}</nav><div class="actions">${button('sound',icon(sound?'volume-2':'volume-x'),'sound')}${link('badges',star+xp()+' XP','xp')}${button('account',icon('flag',17)+(user?(user.rows?esc(user.id):user.id==='test'?'test':'•••'+esc(user.id.slice(-4))):'登录'),'login')}</div></div>`
   $('.sound').setAttribute('aria-label',sound?'关闭音效':'开启音效')
 }
 function landscape(){
@@ -117,7 +122,7 @@ function landscape(){
 const nextWeek=()=>weeks.findIndex((_,i)=>!done(i+1))+1||1
 function home(){
   const n=nextWeek(),p=parts.find(p=>!events.includes(n+'-'+p))||'read'
-  main.innerHTML=`<section class="hero">${landscape()}<div class="wrap scene"><div class="intro"><h1>Python <span>冒险岛</span></h1><p>12 周趣味闯关，从零开始掌握 Python 编程！</p>${link('week/'+n+'/'+p,icon('play',21)+(events.length?'继续冒险':'开始冒险'),'btn start')}<div class="progress"><b>学习进度</b><div class="track"><i style="width:${100*events.length/36}%"></i></div><strong>${count()} / 12 周</strong></div></div><button class="island" data-act="fox" aria-label="和小狐狸互动"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/world0.webp"><img src="assets/fox.webp" alt="围着绿围巾的小狐狸站在宝箱旁"></picture><span class="floating">${star}</span><i class="glint"></i><i class="glint two"></i></button></div></section>
+  main.innerHTML=`<section class="hero">${landscape()}<div class="wrap scene"><div class="intro"><h1>Python <span>冒险岛</span></h1><p>${user?.classroom?esc(user.classroom.title)+' · '+esc(user.classroom.code):'12 周趣味闯关，从零开始掌握 Python 编程！'}</p>${link('week/'+n+'/'+p,icon('play',21)+(events.length?'继续冒险':'开始冒险'),'btn start')}<div class="progress"><b>学习进度</b><div class="track"><i style="width:${100*events.length/36}%"></i></div><strong>${count()} / 12 周</strong></div></div><button class="island" data-act="fox" aria-label="和小狐狸互动"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/world0.webp"><img src="assets/fox.webp" alt="围着绿围巾的小狐狸站在宝箱旁"></picture><span class="floating">${star}</span><i class="glint"></i><i class="glint two"></i></button></div></section>
   <section class="wrap selection"><div class="row"><h2><span class="flag"></span>冒险关卡</h2><div class="switch">${button('grid',icon('layout-grid',17)+'卡片',view==='grid'?'selected':'')}${button('list',icon('list',18)+'列表',view==='list'?'selected':'')}</div></div>
   <div class="levels ${view}">${weeks.map((w,i)=>`<a class="card" href="#week/${i+1}/read"><div class="cover"><img src="assets/world${i+1}.webp" alt=""><span class="tag">WEEK ${num(i+1)}</span>${done(i+1)?'<span class="won">已通关</span>':''}</div><div class="caption"><h3>${w.title}</h3><p>${w.subtitle}</p><div class="row"><div class="stars">${stars(i+1)}</div><span class="enter">${icon('arrow-right',19)}</span></div></div></a>`).join('')}</div></section>`
 }
@@ -279,16 +284,24 @@ function download(content,name){
 }
 function admin(){
   if(!user?.rows){location.hash='home';return}
-  const table=[['账号','通关周数','星星','XP','徽章','最近获星',...weeks.map((_,i)=>'第 '+(i+1)+' 周')],...user.rows.map(({id,events:e,last})=>[id,count(e),e.length,xp(e),badgeNames(e).join('、')||'—',last?new Date(last).toLocaleString('zh-CN'):'—',...weeks.map((_,i)=>parts.filter(p=>e.includes((i+1)+'-'+p)).map(p=>labels[p]).join('、')||'—')])]
-  main.innerHTML=`<section class="wrap page">${back()}<div class="row title"><h1>班级进度</h1>${button('refresh','刷新','btn light')}${button('export',icon('download',17)+'导出 CSV','btn')}</div><p>${user.rows.length-1} 名学生，另有 test 体验账号。向右滚动查看各周完成项目。</p><div class="table"><table>${table.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')}</table></div></section>`
-  $('[data-act=export]').onclick=()=>download('\uFEFF'+table.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n'),'PyQuest-学习进度.csv')
+  const {term,code,title}=user.classroom
+  const table=[['学号','通关周数','星星','XP','徽章','最近获星',...weeks.map((_,i)=>'第 '+(i+1)+' 周')],...user.rows.map(({id,events:e,last})=>[
+    id,count(e),e.length,xp(e),badgeNames(e).join('、')||'—',last?new Date(last).toLocaleString('zh-CN'):'—',
+    ...weeks.map((_,i)=>parts.filter(p=>e.includes((i+1)+'-'+p)).map(p=>labels[p]).join('、')||'—')
+  ])]
+  main.innerHTML=`<section class="wrap page">${back()}<div class="row title"><h1>班级进度</h1>${button('refresh','刷新','btn light')}${button('export',icon('download',17)+'导出本班 CSV','btn')}</div>
+  ${classSummary()}<p>向右滚动查看每周已完成的项目。体验账号不计入本班。</p><div class="table"><table>${table.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')}</table></div></section>`
+  $('[data-act=export]').onclick=()=>{
+    const rows=table.map(([id,...rest],i)=>[id,...(i?[code,title,term]:['教学班号','课程名称','学期']),...rest])
+    download('\uFEFF'+rows.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n'),`PyQuest-${code}-学习进度.csv`)
+  }
   $('[data-act=refresh]').onclick=async()=>{
     try{const next=await request('me');if(user?.rows&&location.hash==='#admin'){setUser(next);admin();toast('已更新')}}
     catch{toast('刷新失败，请重新登录')}
   }
 }
 function badges(){
-  main.innerHTML=`<section class="wrap page">${back()}<h1>我的成就</h1><div class="panel"><h2>${xp()} XP　·　${events.length} / 36 星　·　${count()} / 12 枚徽章</h2><p>每周完成知识学习、编程任务、闯关游戏，分别获得 20、50、30 XP。集齐三颗星即可点亮本周徽章。${user?'':'访客进度仅保存在当前浏览器，登录后可同步账号进度。'}</p></div><div class="levels grid">${weeks.map((w,i)=>link('week/'+(i+1)+'/'+(parts.find(p=>!events.includes((i+1)+'-'+p))||'read'),`<img width="100" src="assets/world${i+1}.webp" alt=""><div><b>${w.badge}</b><div class="stars">${stars(i+1)}</div></div>`,'panel medal '+(done(i+1)?'lit':''))).join('')}</div></section>`
+  main.innerHTML=`<section class="wrap page">${back()}<h1>我的成就</h1>${classSummary()}<div class="panel"><h2>${xp()} XP　·　${events.length} / 36 星　·　${count()} / 12 枚徽章</h2><p>每周完成知识学习、编程任务、闯关游戏，分别获得 20、50、30 XP。集齐三颗星即可点亮本周徽章。${user?'':'访客进度仅保存在当前浏览器，登录后可同步账号进度。'}</p></div><div class="levels grid">${weeks.map((w,i)=>link('week/'+(i+1)+'/'+(parts.find(p=>!events.includes((i+1)+'-'+p))||'read'),`<img width="100" src="assets/world${i+1}.webp" alt=""><div><b>${w.badge}</b><div class="stars">${stars(i+1)}</div></div>`,'panel medal '+(done(i+1)?'lit':''))).join('')}</div></section>`
 }
 function guess(){
   const target=Math.floor(Math.random()*31)+1

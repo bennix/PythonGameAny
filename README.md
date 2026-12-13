@@ -13,7 +13,7 @@
 
 ## 教师使用
 
-输入 `admin` 会显示密码栏。登录后进入「班级进度」，点「刷新」获取最新数据。导出的 UTF-8 CSV 包含账号、通关周数、星星、XP、徽章、最近获星时间和每周已完成项目。导出文件含学号，请妥善保管。使用后点击右上角账号退出。
+输入 `admin` 或 `admin2` 会显示密码栏。教师仅能查看与导出自己管理的教学班。学生按学号自动归班，`test` 单独体验。登录后进入「班级进度」，点「刷新」获取最新数据。导出的 UTF-8 CSV 包含学号、教学班号、课程、学期、通关周数、星星、XP、徽章、最近获星时间和每周已完成项目。导出文件含学号，请妥善保管。使用后点击右上角账号退出。
 
 免密学号仅适合课堂练习。知道学号的人可以进入对应学习档案。完成记录来自客户端，不用于考试身份验证或防作弊。服务端只保存名单、会话、限流记录和学习事件，不保存练习代码、姓名或原始点名表。管理员会话有效期 1 小时，学生会话 24 小时。网络异常时进度暂存本机，恢复网络或重新登录同一账号时重试。
 
@@ -28,16 +28,17 @@ python3 -m http.server 8147 --directory dist --bind 127.0.0.1
 
 使用 Node.js 22 和 curl，打开 http://127.0.0.1:8147/ 。构建时从 jsDelivr 获取指定版本的 Python 依赖并对照 Pyodide 清单验证 SHA-256。部署内容仅为 `dist`。推送 main 后由 GitHub Actions 发布至 Pages。Pages 的 Source 选择 GitHub Actions。
 
-后端为独立 Cloudflare Worker 和 D1。部署前为自己的实例建立数据库，替换 `wrangler.toml` 的绑定、`api/index.js` 的来源域名和 `app.js` 的服务地址。运行以下命令时，点名表需位于仓库外部，B4 为学号列标题，后续为 11 位字母数字学号。请勿上传点名表、密钥或导出的进度。
+后端为独立 Cloudflare Worker 和 D1。部署前为自己的实例建立数据库，替换 `wrangler.toml` 的绑定、`api/index.js` 的来源域名和 `app.js` 的服务地址。运行以下命令时，点名表需位于仓库外部，A1 和 A2 含学期、教学班号与课程名称，B4 为学号列标题，后续为 11 位字母数字学号。请勿上传点名表、密钥或导出的进度。
 
 ```sh
 npx wrangler d1 execute python-game-any-progress --remote --file api/schema.sql
 npx wrangler deploy
 npx wrangler secret put ADMIN_KEY
-python3 tools/roster.py /path/to/roster.xlsx | npx wrangler secret bulk
+npx wrangler secret put ADMIN2_KEY
+python3 tools/roster.py /path/to/first.xlsx /path/to/second.xlsx | npx wrangler secret bulk
 ```
 
-名单工具依赖 openpyxl。更新学生名单时只需运行最后一行，更新密码使用 secret put。后端不随 Pages 自动部署。学生须能访问 GitHub Pages 及对应的 workers.dev 域名。
+名单工具依赖 openpyxl。两份点名表依次对应 `admin` 和 `admin2`，同时导入，学号必须唯一。班级进度按学期和教学班号分开存储。更新学生名单时只需运行最后一行，更新密码使用 secret put。后端不随 Pages 自动部署。学生须能访问 GitHub Pages 及对应的 workers.dev 域名。
 
 ## 制作与授权
 
