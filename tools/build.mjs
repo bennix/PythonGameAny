@@ -4,8 +4,20 @@ import {execFileSync} from 'node:child_process'
 
 mkdirSync('dist/python',{recursive:true})
 cpSync('assets','dist/assets',{recursive:true})
-for(const file of ['index.html','style.css','app.js','game.js','board.js','course.js','worker.js','.nojekyll'])
-  if(existsSync(file)) copyFileSync(file,'dist/'+file)
+const files=['style.css','app.js','game.js','board.js','course.js','worker.js','assets/kernel.js']
+const hash=createHash('sha256')
+for(const file of files)hash.update(readFileSync(file))
+const version=hash.digest('hex').slice(0,12)
+for(const file of ['index.html',...files]){
+  let source=readFileSync(file,'utf8')
+  for(const target of files){
+    source=source.replaceAll('"'+target+'"','"'+target+'?v='+version+'"')
+      .replaceAll("'./"+target+"'", "'./"+target+'?v='+version+"'")
+  }
+  writeFileSync('dist/'+file,source)
+}
+copyFileSync('dist/index.html','dist/login.html')
+copyFileSync('.nojekyll','dist/.nojekyll')
 for(const file of ['pyodide.js','pyodide.asm.js','pyodide.asm.wasm','pyodide-lock.json','python_stdlib.zip'])
   copyFileSync('node_modules/pyodide/'+file,'dist/python/'+file)
 const {packages}=JSON.parse(readFileSync('dist/python/pyodide-lock.json'))

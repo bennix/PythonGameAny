@@ -10,7 +10,8 @@ const link=(url,label,cls='')=>`<a href="#${url}" class="${cls}">${label}</a>`
 const button=(action,label,cls='')=>`<button data-act="${action}" class="${cls}">${label}</button>`
 const labels={read:'知识学习',code:'编程任务',game:'闯关游戏'}
 const parts=Object.keys(labels)
-const api='https://python-game-any-api.dr-bennix.workers.dev'
+const endpoints=['https://bennix-pyquest.pages.dev','https://python-game-any-api.dr-bennix.workers.dev']
+let preferred=endpoints[0]
 let user,worker,workerOutput,workerTimer,stopGame,toastTimer,context,loadedExample
 let sound=localStorage.sound!=='off'
 let view=localStorage.view||'grid'
@@ -37,10 +38,26 @@ function beep(win=true){
   })
 }
 async function request(path,data={}){
-  const r=await fetch(api+'/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(sessionStorage.token||'')},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)})
-  const result=await r.json()
-  if(!r.ok)throw Error(result.error||'请重新登录')
-  return result
+  const headers={'Content-Type':'application/json'}
+  if(path!=='login'&&sessionStorage.token)headers.Authorization='Bearer '+sessionStorage.token
+  const urls=[preferred,...endpoints.filter(url=>url!==preferred)]
+  for(const url of urls){
+    const controller=new AbortController()
+    const timeout=setTimeout(()=>controller.abort(),9000)
+    let response,result
+    try{
+      response=await fetch(url+'/'+path,{method:'POST',headers,body:JSON.stringify(data),signal:controller.signal,redirect:'error'})
+      if(response.status>=500)continue
+      result=await response.json()
+    }catch{
+      continue
+    }finally{clearTimeout(timeout)}
+    // Authentication failures are final. Only a transport or service failure should switch routes.
+    preferred=url
+    if(!response.ok)throw Error(result.error||'请重新登录')
+    return result
+  }
+  throw Error('两个登录入口均未连接成功，请稍后重试或切换网络。')
 }
 function setUser(data){
   user=data; sessionStorage.token=data.token
@@ -88,20 +105,24 @@ function classSummary(){
 }
 function account(){
   if(user)return modal(`<h2>${esc(user.id)}</h2>${classSummary()}<p>${user.rows?'管理员可查看与导出全班进度。':count()+' 周已通关 · '+xp()+' XP'+(pending().length?' · 有待同步记录':' · 已同步')}</p>${user.rows?link('admin','全班进度','btn'):link('badges','我的成就','btn')} ${button('logout','退出登录','btn light')}`)
-  modal(`<img src="assets/cube.svg" width="52" alt=""><h2>登录冒险岛</h2><p>输入学号即可进入所属教学班，学习进度随账号同步。</p><form id="login"><label>学号或账号<input name="id" placeholder="学号 / test / admin / admin2" required autocomplete="username" autofocus></label><label hidden>管理员密码<input name="password" type="password" autocomplete="current-password"></label><p role="alert"></p><button class="btn">登录</button></form><p>体验账号 <b>test</b> 免密码，进度共享，不计入班级。访客记录与账号分开保存。</p>`)
+  modal(`<img src="assets/cube.svg" width="52" alt=""><h2>登录冒险岛</h2><p>学生输入学号即可登录。管理员请填写账号和密码。</p><form id="login"><label>学号或账号<input name="id" placeholder="学号 / test / admin / admin2" required autocomplete="username" autofocus></label><label>管理员密码<input name="password" type="password" placeholder="学生和 test 无需填写" autocomplete="current-password"></label><p role="alert"></p><button class="btn">登录</button></form><p>体验账号 <b>test</b> 免密码，进度共享，不计入班级。访客记录与账号分开保存。</p>`)
   const f=$('#login'),pw=f.elements.password
-  f.elements.id.oninput=()=>{pw.required=['admin','admin2'].includes(f.elements.id.value.trim().toLowerCase());pw.parentNode.hidden=!pw.required}
+  f.oninput=()=>{f.querySelector('p').textContent=''}
   f.onsubmit=async e=>{
     e.preventDefault()
     const submit=f.querySelector('button'),msg=f.querySelector('p')
+    const id=f.elements.id.value.trim().toLowerCase()
+    const teacher=['admin','admin2'].includes(id)
+    if(!id){msg.textContent='请输入学号或账号';return}
+    if(teacher&&!pw.value){msg.textContent='请输入管理员密码';pw.focus();return}
     submit.disabled=true;msg.textContent='正在登录…'
     try{
-      const res=await request('login',{id:f.elements.id.value,password:pw.required?pw.value:''})
+      const res=await request('login',teacher?{id,password:pw.value}:{id})
       if(!dialog.open||!f.isConnected)return
-      setUser(res);dialog.close();sync()
+      pw.value='';setUser(res);dialog.close();sync()
       if(res.rows)location.hash='admin'
       else{route();toast(res.classroom?'已进入 '+res.classroom.code+' 班':'已进入体验区')}
-    }catch(err){msg.textContent=err.message==='账号或密码不正确'||err.message.startsWith('尝试')?err.message:'连接登录服务失败，请检查网络后重试'}
+    }catch(err){msg.textContent=err.message}
     finally{submit.disabled=false}
   }
 }
@@ -356,3 +377,4 @@ if(sessionStorage.token){
   catch{toast('暂未连接账号服务，请重新登录')}
 }
 route()
+if(!user&&location.pathname.endsWith('/login.html'))account()

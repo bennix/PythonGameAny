@@ -1,6 +1,6 @@
 # PyQuest · Python 冒险岛
 
-[在线学习](https://bennix.github.io/PythonGameAny/) · [知识手册](https://bennix.github.io/PythonGameAny/#book) · [代码实验室](https://bennix.github.io/PythonGameAny/#lab)
+[直接登录](https://bennix.github.io/PythonGameAny/login.html) · [在线学习](https://bennix.github.io/PythonGameAny/) · [知识手册](https://bennix.github.io/PythonGameAny/#book) · [代码实验室](https://bennix.github.io/PythonGameAny/#lab)
 
 12 周中文 Python 课程，含 69 个可运行示例、12 道编程任务和 48 道游戏题。第 4 周和第 11 周均为自主练习。
 
@@ -13,7 +13,7 @@
 
 ## 教师使用
 
-输入 `admin` 或 `admin2` 会显示密码栏。教师仅能查看与导出自己管理的教学班。学生按学号自动归班，`test` 单独体验。登录后进入「班级进度」，点「刷新」获取最新数据。导出的 UTF-8 CSV 包含学号、教学班号、课程、学期、通关周数、星星、XP、徽章、最近获星时间和每周已完成项目。导出文件含学号，请妥善保管。使用后点击右上角账号退出。
+输入 `admin` 或 `admin2` 和对应的管理员密码。教师仅能查看与导出自己管理的教学班。学生按学号自动归班，`test` 单独体验。登录后进入「班级进度」，点「刷新」获取最新数据。导出的 UTF-8 CSV 包含学号、教学班号、课程、学期、通关周数、星星、XP、徽章、最近获星时间和每周已完成项目。导出文件含学号，请妥善保管。使用后点击右上角账号退出。
 
 免密学号仅适合课堂练习。知道学号的人可以进入对应学习档案。完成记录来自客户端，不用于考试身份验证或防作弊。服务端只保存名单、会话、限流记录和学习事件，不保存练习代码、姓名或原始点名表。管理员会话有效期 1 小时，学生会话 24 小时。网络异常时进度暂存本机，恢复网络或重新登录同一账号时重试。
 
@@ -38,7 +38,7 @@ npx wrangler secret put ADMIN2_KEY
 python3 tools/roster.py /path/to/first.xlsx /path/to/second.xlsx | npx wrangler secret bulk
 ```
 
-名单工具依赖 openpyxl。两份点名表依次对应 `admin` 和 `admin2`，同时导入，学号必须唯一。班级进度按学期和教学班号分开存储。更新学生名单时只需运行最后一行，更新密码使用 secret put。后端不随 Pages 自动部署。学生须能访问 GitHub Pages 及对应的 workers.dev 域名。
+名单工具依赖 openpyxl。两份点名表依次对应 `admin` 和 `admin2`，同时导入，学号必须唯一。班级进度按学期和教学班号分开存储。更新学生名单时只需运行最后一行，更新密码使用 secret put。后端不随 Pages 自动部署。账号服务优先通过 `bennix-pyquest.pages.dev` 的 Cloudflare 服务绑定连接同一个 Worker，连接异常时自动切换至原 workers.dev 域名。若需更新转发入口，在 `api/gateway` 目录下运行 `npx wrangler pages deploy --branch main`。网关不存储名单或密码。
 
 ## 制作与授权
 
