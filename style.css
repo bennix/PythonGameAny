@@ -175,3 +175,27 @@ dialog form button{width:100%}
 @media(max-width:900px){.sample pre{white-space:pre;overflow:auto}.study aside{scrollbar-width:thin}}
 .class-summary{display:grid;gap:6px;margin:15px 0;padding:16px 18px;background:#e6f3ff;border-radius:12px;color:#174f8d;line-height:1.6}
 .class-summary span{font-size:14px;color:#365778}
+.stdin-panel,.file-panel,.result-file,.python-input{padding:12px 16px;border:1px solid #d5e5f5;border-radius:12px;background:#f7fbff;font-size:14px;margin:14px 0}
+.stdin-panel summary,.file-panel summary{font-weight:650;color:#23518a}
+.stdin-panel:not([open]) .opened,.stdin-panel[open] .closed{display:none}
+.file-panel summary span{color:#466986;font-size:13px;float:right;font-weight:500}
+.file-panel select{width:auto;max-width:55%;margin:0;padding:8px;font:14px Menlo,monospace}
+.file-panel textarea{height:155px;margin-bottom:4px;white-space:pre}
+.file-panel small{letter-spacing:0;color:var(--muted);font:inherit;font-size:13px}
+.file-tools,.python-input div{display:flex;align-items:center;gap:12px;margin:10px 0 4px}
+.file-tools{flex-wrap:wrap}
+.file-tools select{margin-right:auto}
+.python-input{background:#e9f5ff;border-color:#aed3f7;color:#154a7d;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.python-input input{flex:1;margin:0;font-size:16px;font-weight:400}
+.python-input .btn{padding:9px 15px}
+#output figure{margin:14px 0 20px;text-align:center;color:var(--blue);font-size:14px}
+#output figure img{background:white;display:block;margin:0 auto 10px}
+.result-file b{overflow-wrap:anywhere}
+.result-file .back{flex-shrink:0;color:var(--blue)}
+.result-file pre{max-height:230px;overflow:auto}
+@media(max-width:510px){
+  .file-panel summary span{display:block;float:none}
+  .file-panel,.stdin-panel,.python-input,.result-file{padding:10px}
+  .file-panel select{max-width:100%}
+  .python-input div{gap:8px}
+}

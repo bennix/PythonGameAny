@@ -1,5 +1,7 @@
 import {weeks} from './course.js'
+import {starterFiles} from './files.js'
 import {play} from './game.js'
+let runFiles
 const $=s=>document.querySelector(s)
 const main=$('main'),dialog=$('dialog')
 const icon=(name,size=20)=>`<svg width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
@@ -200,6 +202,62 @@ print("findall →", re.findall(pattern, text))`
   }
 }
 
+const liveInput=typeof WebAssembly.Suspending==='function'&&typeof WebAssembly.promising==='function'
+function inputPanel(data){
+  const field=`<textarea id="stdin" aria-label="预填输入" placeholder="每行一个值，按 input() 的顺序填写">${esc(data)}</textarea>`
+  if(!liveInput)return `<label>预填输入 · 当前浏览器需要在运行前输入，每行一个值${field}</label>`
+  return `<details class="stdin-panel"><summary><span class="closed">运行时逐行输入 · 点击改用预填</span><span class="opened">预填输入 · 收起后改为逐行输入</span></summary>每行对应一次 input()，用完后可以继续输入。${field}</details>`
+}
+function runWithInput(code){
+  const input=$('#stdin')
+  const data=input&&(!liveInput||input.closest('details').open)?input.value:null
+  run(code,[data],null,null,$('#output'),liveInput)
+}
+function setupFiles(code,all=false){
+  const area=$('#files')
+  const names=Object.keys(starterFiles)
+  const matching=names.filter(name=>code.includes(name))
+  const choices=all?names:matching
+  if(!choices.length)return
+  const file=matching[0]||names[0]
+  area.innerHTML=`<details class="file-panel"><summary>预置文件 · ${all?choices.length+' 个文件':choices.join('、')}<span>查看与修改</span></summary>
+    <div class="file-tools"><select aria-label="选择预置文件">${choices.map(name=>`<option>${name}</option>`).join('')}</select>
+    ${button('restore-file','还原','back')}${button('save-file',icon('download',15)+'下载','back')}</div>
+    <textarea spellcheck="false" aria-label="预置文件内容"></textarea>
+    <small>修改后重新运行即可生效。离开页面后恢复原文件。</small></details>`
+  const selector=area.querySelector('select'),editor=area.querySelector('textarea')
+  selector.value=file
+  const show=()=>{editor.value=runFiles[selector.value]}
+  selector.onchange=show
+  editor.oninput=()=>{runFiles[selector.value]=editor.value}
+  area.querySelector('[data-act=restore-file]').onclick=()=>{
+    runFiles[selector.value]=starterFiles[selector.value]
+    show()
+  }
+  area.querySelector('[data-act=save-file]').onclick=()=>download(editor.value,selector.value)
+  show()
+}
+function renderResult(output,{out,images,outputs}){
+  output.innerHTML=out?`<pre>${esc(out)}</pre>`:''
+  if(!out&&!images.length&&!outputs.length)output.innerHTML='<pre>执行完成，没有文字输出。</pre>'
+  images.forEach((png,i)=>{
+    const src='data:image/png;base64,'+esc(png)
+    output.insertAdjacentHTML('beforeend',`<figure><img alt="Python 图表 ${i+1}" src="${src}"><figcaption><a href="${src}" download="chart-${i+1}.png">${icon('download',16)}下载图表 PNG</a></figcaption></figure>`)
+  })
+  for(const {name,bytes} of outputs){
+    const text=/\.(txt|csv|jsonl?|py|md|tsv|log)$/i.test(name)
+    const item=document.createElement('div')
+    item.className='result-file'
+    item.innerHTML=`<div class="row"><b>生成文件 · ${esc(name)}</b>${button('download-file',icon('download',16)+'下载','back')}</div>`
+    if(text){
+      const contents=new TextDecoder().decode(bytes)
+      item.innerHTML+=`<pre>${esc(contents.slice(0,5000))}${contents.length>5000?'…（请下载查看全文）':''}</pre>`
+    }
+    item.querySelector('button').onclick=()=>download(bytes,name)
+    output.append(item)
+  }
+}
+
 function lesson(n,p,j){
   const w=weeks[n-1]
   main.innerHTML=`<section class="wrap page">${back()}<div class="row title"><h1><small>Week ${num(n)}</small> ${w.title}</h1>${n<12?link('week/'+(n+1)+'/read','下一周'+icon('chevron-right',16),'back'):''}</div>
@@ -212,10 +270,11 @@ function lesson(n,p,j){
   if(p==='code')return lab(n,true)
   const [title,body,code,tip,input='']=w.lessons[j]
   const url='week/'+n+'/read/'
-  $('#activity').innerHTML=`<div class="study"><aside class="panel">${w.lessons.map(([t],k)=>link(url+k,num(k+1)+'　'+t,k===j?'current':'')).join('')}</aside><article class="panel"><small>知识点 ${j+1} / ${w.lessons.length}</small><h2>${title}</h2>${body.split('|').map(t=>`<p>${esc(t)}</p>`).join('')}<div class="sample"><pre>${esc(code)}</pre><div>${button('edit',icon('code-xml',16)+'编辑代码')}${button('sample',icon('play',16)+'运行示例')}</div></div><div id="output" aria-live="polite"></div><p class="tip">${icon('lightbulb')} ${esc(tip)}</p>${n===5&&j===4?button('guess','开始互动猜数字','btn light'):''}
+  $('#activity').innerHTML=`<div class="study"><aside class="panel">${w.lessons.map(([t],k)=>link(url+k,num(k+1)+'　'+t,k===j?'current':'')).join('')}</aside><article class="panel"><small>知识点 ${j+1} / ${w.lessons.length}</small><h2>${title}</h2>${body.split('|').map(t=>`<p>${esc(t)}</p>`).join('')}<div id="files"></div>${code.includes('input(')?inputPanel(input):''}<div class="sample"><pre>${esc(code)}</pre><div>${button('edit',icon('code-xml',16)+'编辑代码')}${button('sample',icon('play',16)+'运行示例')}</div></div><div id="output" aria-live="polite"></div><p class="tip">${icon('lightbulb')} ${esc(tip)}</p>${n===5&&j===4?button('guess','开始互动猜数字','btn light'):''}
   <div id="demo"></div><div class="row pager">${j?link(url+(j-1),'上一节','back'):'<span></span>'}${j+1<w.lessons.length?link(url+(j+1),'下一节 '+icon('arrow-right',17),'btn'):button('read','完成学习，进入编程任务','btn')}</div></article></div>`
-  $('[data-act=sample]').onclick=()=>run(code,[input])
-  $('[data-act=edit]').onclick=()=>{loadedExample={code,input};location.hash='lab/'+n}
+  setupFiles(code)
+  $('[data-act=sample]').onclick=()=>runWithInput(code)
+  $('[data-act=edit]').onclick=()=>{loadedExample={code,input:$('#stdin')?.value??input,files:runFiles};location.hash='lab/'+n}
   const current=$('aside .current')
   if(current)current.parentNode.scrollLeft=Math.max(0,current.offsetLeft-current.parentNode.offsetLeft-12)
   if(n===4&&j===2)debugDemo()
@@ -229,7 +288,7 @@ function stop(){
   worker?.terminate();worker=null
   clearTimeout(workerTimer)
 }
-function run(code,cases,tests,n,output=$('#output')){
+function run(code,cases,tests,n,output=$('#output'),interactive=false){
   stop()
   workerOutput=output
   const busy=msg=>{output.innerHTML=`<p>${esc(msg)} ${button('stop','停止','back')}</p>`}
@@ -237,20 +296,41 @@ function run(code,cases,tests,n,output=$('#output')){
   const finishError=msg=>{stop();output.innerHTML=`<pre class="error">${esc(msg)}</pre>`}
   worker=new Worker('./worker.js')
   worker.onerror=e=>finishError(e.message||'无法加载 Python')
+  let lineNumber=0
+  const startTimer=()=>{
+    clearTimeout(workerTimer)
+    workerTimer=setTimeout(()=>finishError('程序运行过久，已停止。检查循环条件后重试。'),15000)
+  }
+  function ask({prompt,transcript}){
+    clearTimeout(workerTimer)
+    lineNumber++
+    const example=$('#stdin')?.value.split('\n')[lineNumber-1]
+    output.innerHTML=`${transcript?'<pre>'+esc(transcript)+'</pre>':''}<form class="python-input">
+      <label for="answer">${esc(prompt||'第 '+lineNumber+' 次输入')}</label>
+      <div><input id="answer" autocomplete="off" placeholder="${esc(example?'例如 '+example:'请输入内容，回车发送')}">
+      <button class="btn" type="submit">发送</button>${button('stop','停止','back')}</div></form>`
+    const form=output.querySelector('form'),field=form.querySelector('input')
+    form.querySelector('[data-act=stop]').type='button'
+    form.onsubmit=e=>{
+      e.preventDefault()
+      worker.postMessage({line:field.value})
+      busy('正在执行 Python…')
+      startTimer()
+    }
+    field.focus({preventScroll:true})
+    form.scrollIntoView({block:'nearest'})
+  }
   const results=[]
   worker.onmessage=({data:d})=>{
-    if(d.loading){
+    if('prompt' in d)ask(d)
+    else if(d.loading){
       busy(d.loading)
-      if(d.running)workerTimer=setTimeout(()=>finishError('程序运行过久，已停止。检查循环条件后重试。'),15000)
+      if(d.running)startTimer()
     }else if(d.error)finishError(d.error)
     else if(!d.done)results.push(d)
     else{
       stop()
-      if(!tests){
-        const {out,images}=results[0]
-        output.innerHTML=`<pre>${esc(out||'执行完成，没有文字输出。')}</pre>${images.map(img=>`<img alt="Python 输出图表" src="data:image/png;base64,${img}">`).join('')}`
-        return
-      }
+      if(!tests)return renderResult(output,results[0])
       const passed=tests.every(([,expected],i)=>results[i].out.trim()===expected)
       output.innerHTML=tests.map(([data,expected],i)=>{
         const value=results[i].out.trim()
@@ -262,38 +342,40 @@ function run(code,cases,tests,n,output=$('#output')){
       }
     }
   }
-  worker.postMessage({code,cases})
+  worker.postMessage({code,cases,files:runFiles,interactive})
 }
 function lab(n,task=false){
   const [title,goal,start,stdin,tests,hint]=weeks[n-1].project
   const key='draft-'+(user?.id||'guest')+'-'+n+(task?'task':'lab')
   const initial=task?{code:start,input:stdin}:loadedExample||{code:'print("你好，Python 冒险岛！")',input:''}
   const draft=loadedExample&&!task?initial:JSON.parse(localStorage[key]||'null')||initial
+  if(initial.files)runFiles=initial.files
   loadedExample=null
   const html=`<div class="panel lab"><div class="row"><h2>${task?title:'Python 编辑器'}</h2>${button('reset',icon('rotate-ccw',15)+'重置','back')}</div>
   ${task?`<p>${goal}</p><details><summary>查看提示</summary>${esc(hint)}</details>`:''}
   <textarea id="code" spellcheck="false" aria-label="Python 代码">${esc(draft.code)}</textarea>
-  <label>标准输入 · 每行一个值<textarea id="stdin" placeholder="没有 input() 时留空">${esc(draft.input)}</textarea></label>
+  <div id="files"></div>${inputPanel(draft.input)}
   <div class="controls">${button('run',icon('play',17)+'运行代码','btn')}${task?button('submit',icon('check',17)+'提交检验','btn blue'):button('save',icon('download',17)+'下载 .py','btn light')}</div>
   <h3>运行结果</h3><div id="output" aria-live="polite"><p>代码在浏览器本地运行。首次加载数据分析库需要一些时间。</p></div></div>`
   if(task)$('#activity').innerHTML=html
   else main.innerHTML=`<section class="wrap page">${back()}<h1>代码实验室</h1><select aria-label="载入课程示例" id="examples"><option value="">载入课程示例…</option>${weeks.map((w,i)=>`<optgroup label="Week ${i+1} · ${w.title}">${w.lessons.map(([t],j)=>`<option value="${i},${j}">${t}</option>`).join('')}</optgroup>`).join('')}</select>${html}</section>`
   const code=$('#code'),input=$('#stdin')
+  setupFiles(code.value,true)
   const save=()=>{localStorage[key]=JSON.stringify({code:code.value,input:input.value})}
   code.oninput=input.oninput=save
   code.onkeydown=e=>{
     if(e.key==='Tab'){e.preventDefault();code.setRangeText('    ',code.selectionStart,code.selectionEnd,'end');save()}
-    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();run(code.value,[input.value])}
+    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();runWithInput(code.value)}
   }
-  $('[data-act=run]').onclick=()=>run(code.value,[input.value])
-  $('[data-act=reset]').onclick=()=>{stop();code.value=initial.code;input.value=initial.input;save();$('#output').innerHTML=''}
+  $('[data-act=run]').onclick=()=>runWithInput(code.value)
+  $('[data-act=reset]').onclick=()=>{stop();code.value=initial.code;input.value=initial.input;setupFiles(code.value,true);save();$('#output').innerHTML=''}
   if(task)$('[data-act=submit]').onclick=()=>run(code.value,tests.map(t=>t[0]),tests,n)
   else{
     $('#examples').onchange=e=>{
       if(!e.target.value)return
       const [i,j]=e.target.value.split(',')
       const [,,src,,data='']=weeks[i].lessons[j]
-      stop();code.value=src;input.value=data;save();$('#output').innerHTML=''
+      stop();code.value=src;input.value=data;setupFiles(src,true);save();$('#output').innerHTML=''
     }
     $('[data-act=save]').onclick=()=>download(code.value,'quest.py')
   }
@@ -343,6 +425,7 @@ function route(){
   const [page,id,part,index]=location.hash.slice(1).split('/')
   const n=Number(id)>=1&&Number(id)<=12&&Number.isInteger(+id)?+id:1
   header()
+  runFiles={...starterFiles}
   if(page==='week')lesson(n,parts.includes(part)?part:'read',weeks[n-1].lessons[index]&&Number.isInteger(+index)?+index:0)
   else if(page==='lab')lab(n)
   else if(page==='book')book()

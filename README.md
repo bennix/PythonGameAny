@@ -8,8 +8,10 @@
 
 1. 点右上角「登录」，输入本班学号。体验账号为 `test`，进度共用。未登录也可以练习，访客记录只存本机，登录后不合并。
 2. 在每周最后一节点「完成学习」获得 20 XP。编程任务通过全部三组输出检验获得 50 XP。用方向键或按钮收集四颗宝石、答题并打开宝箱获得 30 XP。每项首次完成计分一次。每周三颗星解锁一枚徽章。
-3. 代码在浏览器 Web Worker 中由 Pyodide 执行。每次运行都从新解释器开始，输入框每行对应一次 input。文件只在单次执行期间存在。编辑器中的代码可用 Ctrl / Command + Enter 运行。代码草稿保留在本机，避免在公用设备上输入隐私内容。
-4. 第 8 周包含基础正则的元字符、分组、match、search 与 findall。第 12 周从成绩清洗到 GroupBy、柱状图和折线图。首次加载 Python 和分析库需要下载资源。
+3. [交互输入示例](https://bennix.github.io/PythonGameAny/#week/1/read/3) 遇到 `input()` 时会等待输入，按回车或点「发送」继续。展开「预填输入」后按行读取。不支持 WebAssembly JS Promise Integration 的浏览器使用运行前预填模式。「提交检验」始终读取任务测试数据。
+4. [文件练习](https://bennix.github.io/PythonGameAny/#week/11/read/1) 可展开「预置文件」修改样例、还原和下载。在代码实验室可以用相对路径读取全部 10 个文件。运行结果会列出工作目录下新建或改写的文件，离开页面或重跑前请下载需要保存的结果。代码与文件内容只在浏览器内处理。
+5. [清洗、分组和图表](https://bennix.github.io/PythonGameAny/#week/12/read/7) 使用 grades.csv。修改分数并重跑可比较均分变化，下载 result.csv 和 PNG。Matplotlib 和 Pandas 绘图支持中文标注，单次运行最多显示 4 幅图。图表字体为 Noto Sans CJK SC 2.004 的常用汉字子集，许可见 assets/chart-font-LICENSE.txt。
+6. 每次执行使用独立的 Pyodide Web Worker。按 Ctrl / Command + Enter 可运行编辑器代码。代码草稿保留在本机，避免在公用设备上输入隐私内容。首次执行需下载解释器和依赖包。
 
 ## 教师使用
 

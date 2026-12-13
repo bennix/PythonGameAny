@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process'
 
 mkdirSync('dist/python',{recursive:true})
 cpSync('assets','dist/assets',{recursive:true})
-const files=['style.css','app.js','game.js','board.js','course.js','worker.js','assets/kernel.js']
+const files=['style.css','app.js','game.js','board.js','course.js','files.js','worker.js','assets/kernel.js']
 const hash=createHash('sha256')
 for(const file of files)hash.update(readFileSync(file))
 const version=hash.digest('hex').slice(0,12)
