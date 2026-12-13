@@ -1,0 +1,10 @@
+name = "python-game-any-api"
+main = "api/index.js"
+compatibility_date = "2026-05-01"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "python-game-any-progress"
+database_id = "d4d5c103-145e-4c9e-a05d-b511039f02d5"

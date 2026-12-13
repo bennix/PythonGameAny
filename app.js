@@ -1,0 +1,293 @@
+import {weeks} from './course.js'
+import {play} from './game.js'
+const $=s=>document.querySelector(s)
+const main=$('main'),dialog=$('dialog')
+const icon=(name,size=20)=>`<svg width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`
+const star='<img src="assets/star.svg" alt="" width="24" height="24">'
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const num=n=>String(n).padStart(2,'0')
+const link=(url,label,cls='')=>`<a href="#${url}" class="${cls}">${label}</a>`
+const button=(action,label,cls='')=>`<button data-act="${action}" class="${cls}">${label}</button>`
+const labels={read:'知识学习',code:'编程任务',game:'闯关游戏'}
+const parts=Object.keys(labels)
+const api='https://python-game-any-api.dr-bennix.workers.dev'
+let user,worker,workerTimer,stopGame,toastTimer,context,loadedExample
+let sound=localStorage.sound!=='off'
+let view=localStorage.view||'grid'
+let events=JSON.parse(localStorage.guest||'[]')
+const done=(n,e=events)=>parts.every(p=>e.includes(n+'-'+p))
+const count=(e=events)=>weeks.filter((_,i)=>done(i+1,e)).length
+const xp=(e=events)=>e.reduce((s,x)=>s+({read:20,code:50,game:30}[x.split('-')[1]]||0),0)
+const stars=(n,e=events)=>parts.map(p=>`<span class="${e.includes(n+'-'+p)?'':'empty'}" title="${labels[p]}">${star}</span>`).join('')
+const badgeNames=e=>weeks.filter((_,i)=>done(i+1,e)).map(w=>w.badge)
+function toast(msg){
+  $('#toast').textContent=msg
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>$('#toast').textContent='',3300)
+}
+function beep(win=true){
+  if(!sound||!window.AudioContext)return
+  context??=new AudioContext()
+  context.resume()
+  ;(win?[523,659,784]:[294,220]).forEach((hz,i)=>{
+    const t=context.currentTime+i*.085,o=context.createOscillator(),g=context.createGain()
+    o.type='triangle';o.frequency.value=hz
+    g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+.23)
+    o.connect(g).connect(context.destination);o.start(t);o.stop(t+.25)
+  })
+}
+async function request(path,data={}){
+  const r=await fetch(api+'/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(sessionStorage.token||'')},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)})
+  const result=await r.json()
+  if(!r.ok)throw Error(result.error||'请重新登录')
+  return result
+}
+function setUser(data){
+  user=data; sessionStorage.token=data.token
+  events=data.events||[]
+}
+const pending=()=>JSON.parse(localStorage['pending-'+user.id]||'[]')
+async function sync(){
+  if(!user||user.rows)return
+  const current=user
+  for(const event of pending()){
+    try{
+      const d=await request('earn',{event})
+      if(current!==user)return
+      localStorage['pending-'+user.id]=JSON.stringify(pending().filter(x=>x!==event))
+      events=[...new Set([...events,...d.events])]
+    }catch{
+      toast('进度已暂存本机，联网后请重新登录同步')
+      return
+    }
+  }
+}
+window.addEventListener('online',sync)
+function earn(n,part){
+  const event=n+'-'+part
+  if(events.includes(event))return
+  if(user?.rows)return toast('管理员预览不记录成绩')
+  events.push(event)
+  if(user){
+    localStorage['pending-'+user.id]=JSON.stringify([...new Set([...pending(),event])])
+    sync()
+  }else localStorage.guest=JSON.stringify(events)
+  beep()
+  toast(done(n)?'新徽章解锁 · '+weeks[n-1].badge:'获得一颗星！  +'+xp([event])+' XP'+(user?'':' · 访客进度仅保存在本机'))
+  header()
+  document.querySelectorAll('[data-part]').forEach(el=>el.classList.toggle('earned',events.includes(n+'-'+el.dataset.part)))
+}
+function modal(html){
+  dialog.innerHTML=button('close',icon('x'),'close')+html
+  dialog.showModal()
+}
+function account(){
+  if(user)return modal(`<h2>${esc(user.id)}</h2><p>${user.rows?'管理员可查看与导出全班进度。':count()+' 周已通关 · '+xp()+' XP'+(pending().length?' · 有待同步记录':' · 已同步')}</p>${user.rows?link('admin','全班进度','btn'):link('badges','我的成就','btn')} ${button('logout','退出登录','btn light')}`)
+  modal(`<img src="assets/cube.svg" width="52" alt=""><h2>登录冒险岛</h2><p>输入学号即可登录，学习进度将随账号同步。</p><form id="login"><label>学号或账号<input name="id" placeholder="学号 / test / admin" required autocomplete="username" autofocus></label><label hidden>管理员密码<input name="password" type="password" autocomplete="current-password"></label><p role="alert"></p><button class="btn">登录</button></form><p>体验账号 <b>test</b> 免密码，进度由所有体验者共享。访客记录与账号分开保存。</p>`)
+  const f=$('#login'),pw=f.elements.password
+  f.elements.id.oninput=()=>{pw.required=f.elements.id.value.trim().toLowerCase()==='admin';pw.parentNode.hidden=!pw.required}
+  f.onsubmit=async e=>{
+    e.preventDefault()
+    const submit=f.querySelector('button'),msg=f.querySelector('p')
+    submit.disabled=true;msg.textContent='正在登录…'
+    try{
+      const res=await request('login',{id:f.elements.id.value,password:pw.required?pw.value:''})
+      if(!dialog.open||!f.isConnected)return
+      setUser(res);dialog.close();sync()
+      if(res.rows)location.hash='admin'
+      else{route();toast('登录成功，进度已加载')}
+    }catch(err){msg.textContent=err.message==='账号或密码不正确'||err.message.startsWith('尝试')?err.message:'连接登录服务失败，请检查网络后重试'}
+    finally{submit.disabled=false}
+  }
+}
+function header(){
+  const page=location.hash.slice(1).split('/')[0]||'home'
+  const nav=[['home','map','冒险地图'],['book','book-open','知识手册'],['lab','code-xml','代码实验室'],user?.rows?['admin','trophy','班级进度']:['badges','trophy','我的成就']]
+  $('header').innerHTML=`<div class="wrap top">${link('home','<img src="assets/cube.svg" alt="">Py<span>Quest</span>','brand')}<nav>${nav.map(([p,i,t])=>link(p,icon(i)+t,page===p||page==='week'&&p==='home'?'active':'')).join('')}</nav><div class="actions">${button('sound',icon(sound?'volume-2':'volume-x'),'sound')}${link('badges',star+xp()+' XP','xp')}${button('account',icon('flag',17)+(user?(user.rows?'管理员':user.id==='test'?'test':'•••'+esc(user.id.slice(-4))):'登录'),'login')}</div></div>`
+  $('.sound').setAttribute('aria-label',sound?'关闭音效':'开启音效')
+}
+function landscape(){
+  const cloud=`<svg viewBox="0 0 125 46"><path fill="#fff" d="M0 24h18V12h23V0h43v12h21v13h20v20H0Z"/><path fill="#e2f5ff" d="M0 38h104V26h21v19H0Z"/></svg>`
+  const ridge=(base,amp,color,seed)=>Array.from({length:100},(_,x)=>{
+    const h=Math.round(base+amp*(Math.sin(x*.21+seed)+Math.sin(x*.54+seed)/2+Math.cos(x*.99)/5)+Math.abs(x-40)*.65)
+    return `<rect x="${x*16}" y="${240-h}" width="17" height="${h}" fill="${color}"/>`
+  }).join('')
+  return `<div class="sky" aria-hidden="true">${[[2,13,10],[40,37,9],[55,6,7],[85,14,14],[27,75,8],[73,47,8]].map(([x,y,w],i)=>`<div class="cloud" style="left:${x}%;top:${y}%;width:${w}%;animation-delay:-${i*4}s">${cloud}</div>`).join('')}<svg class="hills" viewBox="0 0 1600 240" preserveAspectRatio="none">${ridge(95,29,'#a6dcf1',0)+ridge(67,21,'#8bcfe6',2)+ridge(29,15,'#77c9c0',3)}</svg></div>`
+}
+const nextWeek=()=>weeks.findIndex((_,i)=>!done(i+1))+1||1
+function home(){
+  const n=nextWeek(),p=parts.find(p=>!events.includes(n+'-'+p))||'read'
+  main.innerHTML=`<section class="hero">${landscape()}<div class="wrap scene"><div class="intro"><h1>Python <span>冒险岛</span></h1><p>12 周趣味闯关，从零开始掌握 Python 编程！</p>${link('week/'+n+'/'+p,icon('play',21)+(events.length?'继续冒险':'开始冒险'),'btn start')}<div class="progress"><b>学习进度</b><div class="track"><i style="width:${100*events.length/36}%"></i></div><strong>${count()} / 12 周</strong></div></div><button class="island" data-act="fox" aria-label="和小狐狸互动"><picture><source media="(prefers-reduced-motion: reduce)" srcset="assets/world0.webp"><img src="assets/fox.webp" alt="围着绿围巾的小狐狸站在宝箱旁"></picture><span class="floating">${star}</span><i class="glint"></i><i class="glint two"></i></button></div></section>
+  <section class="wrap selection"><div class="row"><h2><span class="flag"></span>冒险关卡</h2><div class="switch">${button('grid',icon('layout-grid',17)+'卡片',view==='grid'?'selected':'')}${button('list',icon('list',18)+'列表',view==='list'?'selected':'')}</div></div>
+  <div class="levels ${view}">${weeks.map((w,i)=>`<a class="card" href="#week/${i+1}/read"><div class="cover"><img src="assets/world${i+1}.webp" alt=""><span class="tag">WEEK ${num(i+1)}</span>${done(i+1)?'<span class="won">已通关</span>':''}</div><div class="caption"><h3>${w.title}</h3><p>${w.subtitle}</p><div class="row"><div class="stars">${stars(i+1)}</div><span class="enter">${icon('arrow-right',19)}</span></div></div></a>`).join('')}</div></section>`
+}
+const back=()=>link('home',icon('chevron-left',17)+'冒险地图','back')
+function book(){
+  main.innerHTML=`<section class="wrap page">${back()}<h1>知识手册</h1><input id="search" placeholder="搜索知识点、代码或项目，例如 findall" aria-label="搜索知识点"><div id="chapters"></div></section>`
+  const update=()=>{
+    const q=$('#search').value.trim().toLowerCase()
+    $('#chapters').innerHTML=weeks.map((w,i)=>{
+      const items=w.lessons.map(([title,text,code,tip],j)=>[w.title,w.subtitle,...w.project.slice(0,1),title,text,code,tip].join(' ').toLowerCase().includes(q)?link('week/'+(i+1)+'/read/'+j,title+icon('chevron-right',16)):'').join('')
+      return items?`<div class="panel"><h3>Week ${num(i+1)}　${w.title}</h3><div class="topics">${items}</div></div>`:''
+    }).join('')||'<p>没有找到相关内容，换个关键词试试。</p>'
+  }
+  $('#search').oninput=update;update()
+}
+function lesson(n,p,j){
+  const w=weeks[n-1]
+  main.innerHTML=`<section class="wrap page">${back()}<div class="row title"><h1><small>Week ${num(n)}</small> ${w.title}</h1>${n<12?link('week/'+(n+1)+'/read','下一周'+icon('chevron-right',16),'back'):''}</div>
+  <div class="tabs">${parts.map(part=>`<a data-part="${part}" class="${p===part?'on':''} ${events.includes(n+'-'+part)?'earned':''}" href="#week/${n}/${part}">${star}${labels[part]}</a>`).join('')}</div>
+  <div id="activity"></div></section>`
+  if(p==='game'){
+    stopGame=play($('#activity'),n,w,()=>earn(n,'game'),beep)
+    return
+  }
+  if(p==='code')return lab(n,true)
+  const [title,body,code,tip,input='']=w.lessons[j]
+  const url='week/'+n+'/read/'
+  $('#activity').innerHTML=`<div class="study"><aside class="panel">${w.lessons.map(([t],k)=>link(url+k,num(k+1)+'　'+t,k===j?'current':'')).join('')}</aside><article class="panel"><small>知识点 ${j+1} / ${w.lessons.length}</small><h2>${title}</h2>${body.split('|').map(t=>`<p>${esc(t)}</p>`).join('')}<div class="sample"><pre>${esc(code)}</pre><div>${button('edit',icon('code-xml',16)+'编辑代码')}${button('sample',icon('play',16)+'运行示例')}</div></div><div id="output" aria-live="polite"></div><p class="tip">${icon('lightbulb')} ${esc(tip)}</p>${n===5&&j===4?button('guess','开始互动猜数字','btn light'):''}
+  <div class="row pager">${j?link(url+(j-1),'上一节','back'):'<span></span>'}${j+1<w.lessons.length?link(url+(j+1),'下一节 '+icon('arrow-right',17),'btn'):button('read','完成学习，进入编程任务','btn')}</div></article></div>`
+  $('[data-act=sample]').onclick=()=>run(code,[input])
+  $('[data-act=edit]').onclick=()=>{loadedExample={code,input};location.hash='lab/'+n}
+  const finish=$('[data-act=read]')
+  if(finish)finish.onclick=()=>{earn(n,'read');location.hash='week/'+n+'/code'}
+}
+function stop(){
+  worker?.terminate();worker=null
+  clearTimeout(workerTimer)
+}
+function run(code,cases,tests,n){
+  stop()
+  const output=$('#output')
+  const busy=msg=>{output.innerHTML=`<p>${esc(msg)} ${button('stop','停止','back')}</p>`}
+  busy('正在启动 Python…')
+  const finishError=msg=>{stop();output.innerHTML=`<pre class="error">${esc(msg)}</pre>`}
+  worker=new Worker('./worker.js')
+  worker.onerror=e=>finishError(e.message||'无法加载 Python')
+  const results=[]
+  worker.onmessage=({data:d})=>{
+    if(d.loading){
+      busy(d.loading)
+      if(d.running)workerTimer=setTimeout(()=>finishError('程序运行过久，已停止。检查循环条件后重试。'),15000)
+    }else if(d.error)finishError(d.error)
+    else if(!d.done)results.push(d)
+    else{
+      stop()
+      if(!tests){
+        const {out,images}=results[0]
+        output.innerHTML=`<pre>${esc(out||'执行完成，没有文字输出。')}</pre>${images.map(img=>`<img alt="Python 输出图表" src="data:image/png;base64,${img}">`).join('')}`
+        return
+      }
+      const passed=tests.every(([,expected],i)=>results[i].out.trim()===expected)
+      output.innerHTML=tests.map(([data,expected],i)=>{
+        const value=results[i].out.trim()
+        return `<pre class="${value===expected?'ok':'error'}">${value===expected?'✓ 通过':'✗ 再试试'}　输入 ${esc(data||'空行')}　期望 ${esc(expected)}　实际 ${esc(value||'空')}</pre>`
+      }).join('')
+      if(passed){
+        earn(n,'code')
+        output.innerHTML+=link('week/'+n+'/game','挑战宝石跳岛 '+icon('arrow-right',16),'btn')
+      }
+    }
+  }
+  worker.postMessage({code,cases})
+}
+function lab(n,task=false){
+  const [title,goal,start,stdin,tests,hint]=weeks[n-1].project
+  const key='draft-'+(user?.id||'guest')+'-'+n+(task?'task':'lab')
+  const initial=task?{code:start,input:stdin}:loadedExample||{code:'print("你好，Python 冒险岛！")',input:''}
+  const draft=loadedExample&&!task?initial:JSON.parse(localStorage[key]||'null')||initial
+  loadedExample=null
+  const html=`<div class="panel lab"><div class="row"><h2>${task?title:'Python 编辑器'}</h2>${button('reset',icon('rotate-ccw',15)+'重置','back')}</div>
+  ${task?`<p>${goal}</p><details><summary>查看提示</summary>${esc(hint)}</details>`:''}
+  <textarea id="code" spellcheck="false" aria-label="Python 代码">${esc(draft.code)}</textarea>
+  <label>标准输入 · 每行一个值<textarea id="stdin" placeholder="没有 input() 时留空">${esc(draft.input)}</textarea></label>
+  <div class="controls">${button('run',icon('play',17)+'运行代码','btn')}${task?button('submit',icon('check',17)+'提交检验','btn blue'):button('save',icon('download',17)+'下载 .py','btn light')}</div>
+  <h3>运行结果</h3><div id="output" aria-live="polite"><p>代码在浏览器本地运行。首次加载数据分析库需要一些时间。</p></div></div>`
+  if(task)$('#activity').innerHTML=html
+  else main.innerHTML=`<section class="wrap page">${back()}<h1>代码实验室</h1><select aria-label="载入课程示例" id="examples"><option value="">载入课程示例…</option>${weeks.map((w,i)=>`<optgroup label="Week ${i+1} · ${w.title}">${w.lessons.map(([t],j)=>`<option value="${i},${j}">${t}</option>`).join('')}</optgroup>`).join('')}</select>${html}</section>`
+  const code=$('#code'),input=$('#stdin')
+  const save=()=>{localStorage[key]=JSON.stringify({code:code.value,input:input.value})}
+  code.oninput=input.oninput=save
+  code.onkeydown=e=>{
+    if(e.key==='Tab'){e.preventDefault();code.setRangeText('    ',code.selectionStart,code.selectionEnd,'end');save()}
+    if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();run(code.value,[input.value])}
+  }
+  $('[data-act=run]').onclick=()=>run(code.value,[input.value])
+  $('[data-act=reset]').onclick=()=>{stop();code.value=initial.code;input.value=initial.input;save();$('#output').innerHTML=''}
+  if(task)$('[data-act=submit]').onclick=()=>run(code.value,tests.map(t=>t[0]),tests,n)
+  else{
+    $('#examples').onchange=e=>{
+      if(!e.target.value)return
+      const [i,j]=e.target.value.split(',')
+      const [,,src,,data='']=weeks[i].lessons[j]
+      stop();code.value=src;input.value=data;save();$('#output').innerHTML=''
+    }
+    $('[data-act=save]').onclick=()=>download(code.value,'quest.py')
+  }
+}
+function download(content,name){
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));a.download=name;a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function admin(){
+  if(!user?.rows){location.hash='home';return}
+  const table=[['账号','通关周数','星星','XP','徽章','最近获星',...weeks.map((_,i)=>'第 '+(i+1)+' 周')],...user.rows.map(({id,events:e,last})=>[id,count(e),e.length,xp(e),badgeNames(e).join('、')||'—',last?new Date(last).toLocaleString('zh-CN'):'—',...weeks.map((_,i)=>parts.filter(p=>e.includes((i+1)+'-'+p)).map(p=>labels[p]).join('、')||'—')])]
+  main.innerHTML=`<section class="wrap page">${back()}<div class="row title"><h1>班级进度</h1>${button('refresh','刷新','btn light')}${button('export',icon('download',17)+'导出 CSV','btn')}</div><p>${user.rows.length-1} 名学生，另有 test 体验账号。向右滚动查看各周完成项目。</p><div class="table"><table>${table.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')}</table></div></section>`
+  $('[data-act=export]').onclick=()=>download('\uFEFF'+table.map(row=>row.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n'),'PyQuest-学习进度.csv')
+  $('[data-act=refresh]').onclick=async()=>{
+    try{const next=await request('me');if(user?.rows&&location.hash==='#admin'){setUser(next);admin();toast('已更新')}}
+    catch{toast('刷新失败，请重新登录')}
+  }
+}
+function badges(){
+  main.innerHTML=`<section class="wrap page">${back()}<h1>我的成就</h1><div class="panel"><h2>${xp()} XP　·　${events.length} / 36 星　·　${count()} / 12 枚徽章</h2><p>每周完成知识学习、编程任务、闯关游戏，分别获得 20、50、30 XP。集齐三颗星即可点亮本周徽章。${user?'':'访客进度仅保存在当前浏览器，登录后可同步账号进度。'}</p></div><div class="levels grid">${weeks.map((w,i)=>link('week/'+(i+1)+'/'+(parts.find(p=>!events.includes((i+1)+'-'+p))||'read'),`<img width="100" src="assets/world${i+1}.webp" alt=""><div><b>${w.badge}</b><div class="stars">${stars(i+1)}</div></div>`,'panel medal '+(done(i+1)?'lit':''))).join('')}</div></section>`
+}
+function guess(){
+  const target=Math.floor(Math.random()*31)+1
+  let guesses=0
+  modal(`<h2>猜数字</h2><p>我藏了一个 1～31 的整数，试试用最少次数找到它。</p><form><input type="number" min="1" max="31" required autofocus><button class="btn">猜一猜</button></form><p id="history"></p>`)
+  $('dialog form').onsubmit=e=>{
+    e.preventDefault()
+    const v=+$('dialog input').value
+    guesses++
+    $('#history').textContent+=v+(v>target?' 偏大　':v<target?' 偏小　':' 猜中了！共 '+guesses+' 次')
+    if(v===target){beep();$('dialog form').outerHTML=button('guess','再来一局','btn')}
+    else $('dialog input').select()
+  }
+}
+function route(){
+  stop();stopGame?.();stopGame=null
+  dialog.close()
+  const [page,id,part,index]=location.hash.slice(1).split('/')
+  const n=Number(id)>=1&&Number(id)<=12&&Number.isInteger(+id)?+id:1
+  header()
+  if(page==='week')lesson(n,parts.includes(part)?part:'read',weeks[n-1].lessons[index]&&Number.isInteger(+index)?+index:0)
+  else if(page==='lab')lab(n)
+  else if(page==='book')book()
+  else if(page==='badges')badges()
+  else if(page==='admin')admin()
+  else home()
+  window.scrollTo(0,0)
+}
+document.onclick=e=>{
+  const act=e.target.closest('[data-act]')?.dataset.act
+  if(act==='grid'||act==='list'){view=localStorage.view=act;home()}
+  if(act==='sound'){sound=!sound;localStorage.sound=sound?'on':'off';header();beep()}
+  if(act==='fox'){beep();$('.island').animate([{transform:'translateY(0)'},{transform:'translateY(-10px)'},{transform:'translateY(0)'}],380);toast(['小狐狸说：试试 print("你好！")','集齐每周三颗星，就能解锁徽章！','遇到 Bug？先读报错的最后一行。'][Math.floor(Math.random()*3)])}
+  if(act==='account')account()
+  if(act==='guess')guess()
+  if(act==='close'||e.target===dialog||e.target.closest('dialog a'))dialog.close()
+  if(act==='logout'){
+    request('logout').catch(()=>{})
+    sessionStorage.removeItem('token');user=null;events=JSON.parse(localStorage.guest||'[]');dialog.close()
+    location.hash='home';route()
+  }
+  if(act==='stop'){stop();$('#output').textContent='已停止'}
+}
+window.addEventListener('hashchange',route)
+if(sessionStorage.token){
+  try{setUser(await request('me'));sync()}
+  catch{toast('暂未连接账号服务，请重新登录')}
+}
+route()

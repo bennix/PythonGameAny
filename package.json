@@ -1,0 +1,7 @@
+{
+  "name":"pyquest",
+  "private":true,
+  "type":"module",
+  "scripts":{"build":"node tools/build.mjs","test":"node --test"},
+  "dependencies":{"pyodide":"0.27.7","three":"0.180.0","lucide-static":"1.91.0","@fontsource/nunito":"5.3.1"}
+}

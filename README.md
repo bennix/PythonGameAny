@@ -1,0 +1,46 @@
+# PyQuest · Python 冒险岛
+
+[在线学习](https://bennix.github.io/PythonGameAny/) · [知识手册](https://bennix.github.io/PythonGameAny/#book) · [代码实验室](https://bennix.github.io/PythonGameAny/#lab)
+
+12 周中文 Python 课程，含 69 个可运行示例、12 道编程任务和 48 道游戏题。第 4 周和第 11 周均为自主练习。
+
+## 学生使用
+
+1. 点右上角「登录」，输入本班学号。体验账号为 `test`，进度共用。未登录也可以练习，访客记录只存本机，登录后不合并。
+2. 在每周最后一节点「完成学习」获得 20 XP。编程任务通过全部三组输出检验获得 50 XP。用方向键或按钮收集四颗宝石、答题并打开宝箱获得 30 XP。每项首次完成计分一次。每周三颗星解锁一枚徽章。
+3. 代码在浏览器 Web Worker 中由 Pyodide 执行。每次运行都从新解释器开始，输入框每行对应一次 input。文件只在单次执行期间存在。编辑器中的代码可用 Ctrl / Command + Enter 运行。代码草稿保留在本机，避免在公用设备上输入隐私内容。
+4. 第 8 周包含基础正则的元字符、分组、match、search 与 findall。第 12 周从成绩清洗到 GroupBy、柱状图和折线图。首次加载 Python 和分析库需要下载资源。
+
+## 教师使用
+
+输入 `admin` 会显示密码栏。登录后进入「班级进度」，点「刷新」获取最新数据。导出的 UTF-8 CSV 包含账号、通关周数、星星、XP、徽章、最近获星时间和每周已完成项目。导出文件含学号，请妥善保管。使用后点击右上角账号退出。
+
+免密学号仅适合课堂练习。知道学号的人可以进入对应学习档案。完成记录来自客户端，不用于考试身份验证或防作弊。服务端只保存名单、会话、限流记录和学习事件，不保存练习代码、姓名或原始点名表。管理员会话有效期 1 小时，学生会话 24 小时。网络异常时进度暂存本机，恢复网络或重新登录同一账号时重试。
+
+## 本地开发与发布
+
+```sh
+npm ci
+npm test
+npm run build
+python3 -m http.server 8147 --directory dist --bind 127.0.0.1
+```
+
+使用 Node.js 22 和 curl，打开 http://127.0.0.1:8147/ 。构建时从 jsDelivr 获取指定版本的 Python 依赖并对照 Pyodide 清单验证 SHA-256。部署内容仅为 `dist`。推送 main 后由 GitHub Actions 发布至 Pages。Pages 的 Source 选择 GitHub Actions。
+
+后端为独立 Cloudflare Worker 和 D1。部署前为自己的实例建立数据库，替换 `wrangler.toml` 的绑定、`api/index.js` 的来源域名和 `app.js` 的服务地址。运行以下命令时，点名表需位于仓库外部，B4 为学号列标题，后续为 11 位字母数字学号。请勿上传点名表、密钥或导出的进度。
+
+```sh
+npx wrangler d1 execute python-game-any-progress --remote --file api/schema.sql
+npx wrangler deploy
+npx wrangler secret put ADMIN_KEY
+python3 tools/roster.py /path/to/roster.xlsx | npx wrangler secret bulk
+```
+
+名单工具依赖 openpyxl。更新学生名单时只需运行最后一行，更新密码使用 secret put。后端不随 Pages 自动部署。学生须能访问 GitHub Pages 及对应的 workers.dev 域名。
+
+## 制作与授权
+
+- [HKUDS/Game-Anything](https://github.com/HKUDS/Game-Anything/tree/5583153eb942ab2e9d895acaa24a727dfe5f70c8) 提供浏览器模板的 makeKernel。`assets/kernel.js` 摘取其规则内核并改为 ES 模块，保留 MIT 许可。`game.js` 自定义地图、动作、答题、胜利和重玩规则，游戏中可通过 `window.__GA__` 使用种子、状态、合法操作、快照与恢复接口。自动测试覆盖 600 局。没有申请 GameHub 上架或官方认证。
+- `tools/land.py` 为 Blender 5 原创体素建模和动画脚本。运行 `blender -b --factory-startup --python tools/land.py -- 0 1 2 3 4 5 6 7 8 9 10 11 12 motion` 生成静帧与 28 帧动作，再用 cwebp 和 img2webp 编码。`board.js` 使用 Three.js 实时渲染游戏，并为不支持 WebGL 的设备提供平面棋盘。
+- 图标使用 Lucide，拉丁字体使用 Nunito。第三方资源由各自的开源许可授权。Python 运行时使用 [Pyodide](https://pyodide.org/) 0.27.7。
