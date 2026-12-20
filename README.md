@@ -47,3 +47,5 @@ python3 tools/roster.py /path/to/first.xlsx /path/to/second.xlsx | npx wrangler 
 - [HKUDS/Game-Anything](https://github.com/HKUDS/Game-Anything/tree/5583153eb942ab2e9d895acaa24a727dfe5f70c8) 提供浏览器模板的 makeKernel。`assets/kernel.js` 摘取其规则内核并改为 ES 模块，保留 MIT 许可。`game.js` 自定义地图、动作、答题、胜利和重玩规则，游戏中可通过 `window.__GA__` 使用种子、状态、合法操作、快照与恢复接口。自动测试覆盖 600 局。没有申请 GameHub 上架或官方认证。
 - `tools/land.py` 为 Blender 5 原创体素建模和动画脚本。运行 `blender -b --factory-startup --python tools/land.py -- 0 1 2 3 4 5 6 7 8 9 10 11 12 motion` 生成静帧与 28 帧动作，再用 cwebp 和 img2webp 编码。`board.js` 使用 Three.js 实时渲染游戏，并为不支持 WebGL 的设备提供平面棋盘。
 - 图标使用 Lucide，拉丁字体使用 Nunito。第三方资源由各自的开源许可授权。Python 运行时使用 [Pyodide](https://pyodide.org/) 0.27.7。
+
+[MITNC-1.0](LICENSE) · [Independent work by bennix only / 仅限 bennix 可独立授权的原创内容](LICENSING.md)
